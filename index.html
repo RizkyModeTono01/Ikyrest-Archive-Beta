@@ -239,6 +239,7 @@
   <button id="toMenu" class="go">Pilih karakter</button>
 </div>
 
+<script src="turn.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -2507,7 +2508,7 @@
     function begin() {
       O.startRound(); var s = NET.host ? 1 : -1;
       resetChar(P, 0, -7 * s, NET.host ? 0 : Math.PI); resetChar(E, 0, 7 * s, NET.host ? Math.PI : 0);
-      E.rn = null; E.rs = null; camYaw = NET.host ? 0 : Math.PI; updateCamera(0, true);
+      E.rn = null; E.rs = null; E.ny = null; camYaw = NET.host ? 0 : Math.PI; updateCamera(0, true);
     }
     startRound = function () {
       if (!NET.on) return O.startRound();
@@ -2569,7 +2570,9 @@
       if (!window.Peer) return nsay('Library mabar gagal dimuat.');
       if (!pool.hina) return nsay('Tunggu model selesai dimuat.');
       if (NET.peer) NET.peer.destroy();
-      NET.peer = new Peer(id); NET.peer.on('open', ok);
+      var T = window.TURN, ice = [{ urls: 'stun:stun.l.google.com:19302' }];
+      if (T && T.username && T.credential) ice.push({ urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: T.username, credential: T.credential });
+      NET.peer = id ? new Peer(id, { config: { iceServers: ice } }) : new Peer({ config: { iceServers: ice } }); NET.peer.on('open', ok);
       NET.peer.on('error', function (e) { nsay('Gagal: ' + e.type); });
     }
     $('nhost').addEventListener('click', function () {
@@ -2580,7 +2583,8 @@
     $('njoin').addEventListener('click', function () {
       var code = $('ncode').value.trim(); if (!/^\d{4}$/.test(code)) return nsay('Isi 4 angka kode room.');
       nsay('Menyambung...');
-      open(undefined, function () { NET.host = false; link(NET.peer.connect('ikyrest-room-' + code, { reliable: true })); });
+      open(undefined, function () { NET.host = false; link(NET.peer.connect('ikyrest-room-' + code, { reliable: true }));
+        setTimeout(function () { if (!NET.on) { NET.conn = null; nsay(window.TURN && window.TURN.username ? 'Gagal nyambung. Cek kode room atau isi turn.js.' : 'Gagal nyambung. turn.js belum diisi.'); } }, 20000); });
     });
     [].forEach.call(document.querySelectorAll('.pk'), function (b) { b.addEventListener('click', function () { nsend({ t: 'pick', k: selKind }); }); });
   })();
@@ -2593,7 +2597,7 @@
     }
     if (!s) return;
     E.x += (s.x - E.x) * k; E.y += (s.y - E.y) * k; E.z += (s.z - E.z) * k; E.grounded = s.y <= 0.01; E.vy = 0;
-    E.yaw = lerpAngle(E.yaw, s.yaw, k); E.moving = s.m; E.firing = s.f; E.aim = s.a ? (E.aim || { t: 0 }) : null;
+    E.ny = E.ny == null ? s.yaw : lerpAngle(E.ny, s.yaw, k); E.yaw = E.ny; E.moving = s.m; E.firing = s.f; E.aim = s.a ? (E.aim || { t: 0 }) : null;
     E.atkT = Math.max(0, E.atkT - dt); E.reloading = s.rl; E.stun = s.st; E.fear = s.fe; E.hp = s.hp; E.energy = s.en; E.atkBuff = s.ab;
     if (s.hp <= 0 && !E.dead) die(E);
   }
