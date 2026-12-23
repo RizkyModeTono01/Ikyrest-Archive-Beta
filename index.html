@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><style>#menu{overflow-y:auto;justify-content:safe center}</style></head><body>
 <title>Ikyrest Archive</title>
 <meta name="claude:search" content="Game tembak 3D third-person satu lawan satu melawan AI di arena lapangan sekolah. Pilih Mutsuki, Haruka, Hina, Aru (sniper dengan teropong), atau Kayoko, lalu pakai joystick layar sentuh, tombol tembak, scope, lompat, dodge, dan skill EX. Penggemar Blue Archive, dibuat dengan three.js.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -226,6 +226,8 @@
     <button class="pk" data-k="kayoko"><b>Onikata Kayoko</b><small>Pistol · EX (6 cost): Panic Bringer, gelombang ungu bikin takut</small></button>
   </div>
   <div id="gfx" style="display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap"><span style="font-size:12px;color:var(--dim)">Grafik</span><button class="gf" data-g="low">Rendah</button><button class="gf" data-g="standard">Standar</button><button class="gf" data-g="high">Tinggi</button><button class="gf" data-g="extreme">Extreme</button><button class="gf2" id="fxBtn" style="display:none">Anime FX: ON</button></div>
+  <div id="mabar" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center"><button class="gf" id="nhost">Buat Room</button><input id="ncode" inputmode="numeric" maxlength="4" placeholder="Kode" style="width:70px;padding:6px;font-size:16px;text-align:center"><button class="gf" id="njoin">Gabung</button></div>
+  <div id="nstat" style="font-size:13px">Tanpa room = lawan AI</div>
   <button id="start" class="go" disabled>Mulai</button>
   <div class="keys">Sentuh: tahan tombol peluru lalu geser untuk membidik (atau geser di area kosong layar). Saat menembak karakter diam di tempat. Keyboard: WASD gerak · drag mouse atau Q/E bidik · J tembak · R reload · Spasi lompat · Shift dodge · V scope (zoom, diam) · K EX · L ranjau</div>
 </div>
@@ -237,6 +239,7 @@
   <button id="toMenu" class="go">Pilih karakter</button>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -1381,6 +1384,7 @@
     from = muzzleOf(ch, from);
     var to;
     if (ch.isP) { to = aimPoint(); }
+    else if (ch.rs) to = new THREE.Vector3(ch.rs.a[0], ch.rs.a[1], ch.rs.a[2]);
     else {
       to = new THREE.Vector3(tgt.x, tgt.y + 1.0, tgt.z);
       var ef = acc ? ENEMY_ACC_BUFF : 1; to.x += (Math.random() - 0.5) * 2.2 * ef; to.z += (Math.random() - 0.5) * 2.2 * ef; to.y += (Math.random() - 0.5) * 0.8 * ef;
@@ -1389,6 +1393,8 @@
     var missD = to.distanceTo(new THREE.Vector3(tgt.x, tgt.y + 1.0, tgt.z));   // seberapa jauh bidikan dari badan lawan
     var v = to.sub(from).normalize();
     if (ch.isP) { var sp = (acc ? SPREAD_BUFF : SPREAD_BASE) * (scoped ? SCOPE_SPREAD : 1); v.x += (Math.random() - 0.5) * 2 * sp; v.y += (Math.random() - 0.5) * 2 * sp; v.z += (Math.random() - 0.5) * 2 * sp; v.normalize(); }
+    if (ch.rs) v.set(ch.rs.v[0], ch.rs.v[1], ch.rs.v[2]);
+    if (ch.isP) { var na = aimPoint(); nsend({ t: 'shot', a: [na.x, na.y, na.z], v: [v.x, v.y, v.z], cy: camYaw }); }
     var df = ch.def;
     if (df.pellets) {   // shotgun: jarak efektif pendek. Dekat = peluang kena besar dan banyak peluru, jauh = peluang kecil dan sedikit peluru
       var dist = Math.hypot(tgt.x - ch.x, tgt.z - ch.z);
@@ -1420,7 +1426,7 @@
     var m = new THREE.Mesh(bulletGeo, new THREE.MeshBasicMaterial({ color: 0xffe14d }));
     m.position.copy(from); scene.add(m);
     m.lookAt(from.clone().add(v));
-    bullets.push({ m: m, v: v, owner: ch, life: 0.5, dmg: (df.hina ? df.dmg : (ch.isP ? PLAYER_DMG : ENEMY_DMG)) * (df.dmgMul || 1) * (ch.atkBuff > 0 ? HINA_BUFF_ATK : 1) * (ch.pBuff > 0 ? HINA_P_ATK : 1), hs: df.hina ? df.hs * (ch.atkBuff > 0 ? HINA_BUFF_ATK : 1) * (ch.pBuff > 0 ? HINA_P_ATK : 1) : 0 });
+    bullets.push({ m: m, v: v, owner: ch, life: 0.5, dmg: (df.hina ? df.dmg : (ch.isP || NET.on ? PLAYER_DMG : ENEMY_DMG)) * (df.dmgMul || 1) * (ch.atkBuff > 0 ? HINA_BUFF_ATK : 1) * (ch.pBuff > 0 ? HINA_P_ATK : 1), hs: df.hina ? df.hs * (ch.atkBuff > 0 ? HINA_BUFF_ATK : 1) * (ch.pBuff > 0 ? HINA_P_ATK : 1) : 0 });
     if (df.hina) {   // Hina: peluru kelihatan berbentuk peluru, melaju lebih pelan dari peluru damage yang disembunyikan
       m.visible = false;
       var vb = new THREE.Mesh(hinaBulletGeo, new THREE.MeshBasicMaterial({ color: Math.random() < 0.7 ? 0x12031d : 0x45177a })), vd = v.clone().normalize().multiplyScalar(150);
@@ -1450,7 +1456,8 @@
     var sc = ch.isP && scoped, yaw = ch.isP ? camYaw : Math.atan2(tgt.x - ch.x, tgt.z - ch.z), from, to;
     if (sc) { from = camera.position.clone(); from.y -= 0.08; }
     else from = muzzleOf(ch, new THREE.Vector3(ch.x + Math.sin(yaw) * 0.8, ch.y + 1.0, ch.z + Math.cos(yaw) * 0.8));
-    if (ch.isP) to = aimPoint();
+    if (ch.isP) { to = aimPoint(); nsend({ t: 'shot', a: [to.x, to.y, to.z], cy: camYaw }); }
+    else if (ch.rs) to = new THREE.Vector3(ch.rs.a[0], ch.rs.a[1], ch.rs.a[2]);
     else { to = new THREE.Vector3(tgt.x + (Math.random() - 0.5) * 1.5, tgt.y + 1.0 + (Math.random() - 0.5) * 0.6, tgt.z + (Math.random() - 0.5) * 1.5); }
     var v = to.sub(from).normalize().multiplyScalar(BULLET_SPEED * 3);   // peluru sniper 3x lebih cepat
     var crit = ex && Math.random() < ARU_EX_CRIT, k = crit ? ARU_CRIT_MUL : 1, ns = !ex && ch.nsT >= ARU_NS_CD;   // tembakan biasa tanpa crit: badan 100, kepala 150-170
@@ -1691,21 +1698,21 @@
     if (ch.bagMesh) ch.bagMesh.visible = true;
     if (ch.isP) $('cut').querySelector('span').textContent = ch.def.exText;
     if (ch.def.kayo) {
-      ch.ex = { phase: ch.isP ? 0 : 1, t: 0, el: 0, fired: !ch.isP, march: true, kayo: true, sc: 0, tx: 0, tz: 0, lockYaw: ch.isP ? camYaw : Math.atan2(P.x - ch.x, P.z - ch.z) };
+      ch.ex = { phase: ch.isP ? 0 : 1, t: 0, el: 0, fired: !ch.isP, march: true, kayo: true, sc: 0, tx: 0, tz: 0, lockYaw: ch.isP ? camYaw : aiYaw(ch) };
       play(ch, ANIM.ex, { loop: false, fade: 0.1 });
       if (ch.isP) { setScope(false); $('cut').hidden = false; }
       return;
     }
     if (ch.def.sniper) {   // EX Aru: Exs berhenti di pose bidik, lanjut lagi saat menembak sampai selesai
       ch.aim = null; ch.queued = false; ch.atkT = 0; ch.wasMoving = false; ch.stopAt = 0; ch.stanceT = 0;
-      ch.ex = { phase: ch.isP ? 0 : 1, t: 0, el: 0, fired: !ch.isP, march: true, sniper: true, armed: false, shot: false, sc: 0, tx: 0, tz: 0, lockYaw: ch.isP ? camYaw : Math.atan2(P.x - ch.x, P.z - ch.z) };
+      ch.ex = { phase: ch.isP ? 0 : 1, t: 0, el: 0, fired: !ch.isP, march: true, sniper: true, armed: false, shot: false, sc: 0, tx: 0, tz: 0, lockYaw: ch.isP ? camYaw : aiYaw(ch) };
       ch.ai.aimW = 0;
       if (ch.isP) { setScope(false); $('cut').hidden = false; }
       play(ch, ANIM.ex, { loop: false, fade: 0.1 });
       return;
     }
     if (ch.def.fan) {   // EX Hina: tembakan MG berat ke area kipas. Pemain bisa menyapu arah lewat kamera, AI melacak lawan dengan pelan
-      ch.ex = { phase: ch.isP ? 0 : 1, t: 0, el: 0, fired: !ch.isP, march: true, fan: true, snd: true, pt: 0, sc: 0, tx: 0, tz: 0, lockYaw: ch.isP ? null : Math.atan2(P.x - ch.x, P.z - ch.z) };
+      ch.ex = { phase: ch.isP ? 0 : 1, t: 0, el: 0, fired: !ch.isP, march: true, fan: true, snd: true, pt: 0, sc: 0, tx: 0, tz: 0, lockYaw: ch.isP ? null : aiYaw(ch) };
       sfxExFire(ch);
       play(ch, ANIM.ex, { loop: false, fade: 0.1 });
       if (ch.isP) $('cut').hidden = false;
@@ -1722,7 +1729,7 @@
       play(ch, ANIM.ex, { loop: false, fade: 0.1 });
       $('cut').hidden = false;
     } else {
-      ch.ex = { phase: 1, t: 0, fired: true, tx: 0, tz: 0, lockYaw: Math.atan2(P.x - ch.x, P.z - ch.z) };
+      ch.ex = { phase: 1, t: 0, fired: true, tx: 0, tz: 0, lockYaw: aiYaw(ch) };
       play(ch, ANIM.ex, { loop: false, fade: 0.1 });
     }
   }
@@ -1730,7 +1737,7 @@
     if (state !== 'play' || ch.dead || ch.ex || ch.stun > 0 || ch.mineCd > 0 || !ch.def.skill) return;
     ch.mineCd = MINE_CD; sfxMinePlace(ch);
     var o = ch.isP ? E : P;
-    var yaw = ch.isP ? camYaw : Math.atan2(o.x - ch.x, o.z - ch.z), fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
+    var yaw = ch.isP ? camYaw : NET.on && ch.rn ? ch.rn.cy : Math.atan2(o.x - ch.x, o.z - ch.z), fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
     [-2.4, 0, 2.4].forEach(function (s) {
       var x = ch.x + fx * 3.2 + rx * s, z = ch.z + fz * 3.2 + rz * s;
       var q = { x: x, z: z }; keepIn(q, 0.6); x = q.x; z = q.z;
@@ -1984,7 +1991,7 @@
       var ox = ch.x - o.x, oz = ch.z - o.z, od = Math.hypot(ox, oz);
       if (od < 1.0 && od > 0.001) { ch.x = o.x + ox / od * 1.0; ch.z = o.z + oz / od * 1.0; }
       if (keepIn(ch, 0.7) && ch.isP && performance.now() - lastWarn > 2500) { lastWarn = performance.now(); pop(ch.x, ch.y + 2.3, ch.z, 'DILARANG KELUAR AREA SEKOLAH!', 'bad'); }
-      var aimYaw = ch.isP ? camYaw : Math.atan2(o.x - ch.x, o.z - ch.z);
+      var aimYaw = ch.isP ? camYaw : NET.on && ch.rn ? ch.rn.cy : Math.atan2(o.x - ch.x, o.z - ch.z);
       var target;
       if (ch.fear) target = Math.atan2(ch.x - ch.fear.x, ch.z - ch.fear.z);
       else if (ch.ex && ch.ex.lockYaw != null) target = ch.ex.lockYaw;
@@ -2040,7 +2047,7 @@
     ex.el = (ex.el || 0) + dt;
     if (ex.march) return;
     if (!ex.rel) {   // arah lempar = arah bidik saat tas dilepas, bukan saat tombol EX ditekan
-      ex.lockYaw = ch.isP ? camYaw : Math.atan2(P.x - ch.x, P.z - ch.z);
+      ex.lockYaw = ch.isP ? camYaw : aiYaw(ch);
       if (ex.el >= EX_RELEASE) { ex.rel = true; ch.yaw = ex.lockYaw; }
     }
     if (!ex.bag && ex.el >= EX_THROW) {
@@ -2288,7 +2295,7 @@
     var tf = scoped ? scopeFov(baseFov) : aruHolding() ? zoomFov(baseFov, ARU_HOLD_ZOOM) : baseFov;
     if (Math.abs(camera.fov - tf) > 0.05) { camera.fov += (tf - camera.fov) * (1 - Math.exp(-14 * dt)); camera.updateProjectionMatrix(); }
     // jeda dunia saat cut-in EX
-    if (P.ex && P.ex.phase === 0) {
+    if (P.ex && P.ex.phase === 0 && !NET.on) {
       P.ex.t += dt; bagStep(P, dt); if (P.ex.sniper) exsHold(P, dt); if (P.ex.march) P.yaw = lerpAngle(P.yaw, camYaw, 1 - Math.exp(-10 * dt)); else if (!P.ex.rel) P.yaw = lerpAngle(P.yaw, P.ex.lockYaw, 1 - Math.exp(-14 * dt)); stepBags(dt); P.mixer.update(dt);
       if (P.ex.t >= CUT_TIME) { P.ex.phase = 1; P.ex.t = 0; $('cut').hidden = true; }
       sync(P); updateCamera(dt, false); return;
@@ -2304,8 +2311,8 @@
     if (P.def.sniper) sniperStep(P, dt, fireHeld);
     else if (P.firing && P.shotCd <= 0) { P.curCd = P.def.fireCd * (P.def.hina || (scoped && !P.def.kayo) ? SCOPE_CD : 1); shoot(P, E); P.ammo--; P.shotCd = P.curCd; }
     var em = aiThink(E, P, dt);
-    if (E.def.sniper) sniperStep(E, dt, E.aiHold);
-    stepChar(P, dt, w[0], w[1]); stepChar(E, dt, em[0], em[1]);
+    if (E.def.sniper && !NET.on) sniperStep(E, dt, E.aiHold);
+    stepChar(P, dt, w[0], w[1]); stepChar(E, dt, em[0], em[1]); if (NET.on) netStep(dt);
     stepEX(P, dt); stepEX(E, dt); stepBags(dt);
     if (!P.dead) P.energy = Math.min(EX_MAX, P.energy + EX_REGEN * dt);
     if (!E.dead) E.energy = Math.min(EX_MAX, E.energy + EX_REGEN * dt);
@@ -2483,6 +2490,114 @@
     return Promise.reject(new Error('browser tidak bisa membuka file model terkompres'));
   }   // model disimpan gzip supaya file kecil
   function getGLB(name) { return fetchWithProgress(name, function () {}).then(function (buf) { return ungz(buf); }); }
+  // ---------- Mabar 1v1 (PeerJS). Tiap HP menentukan HP (darah) karakternya sendiri ----------
+  var NET = { on: false, host: false, conn: null, peer: null, foe: 'mutsuki', r: 0, t: 0 };
+  function aiYaw(ch) { return NET.on && ch.rn ? ch.rn.cy : Math.atan2(P.x - ch.x, P.z - ch.z); }
+  function nsay(t) { $('nstat').textContent = t; }
+  function nsend(o) { if (NET.on && NET.conn && NET.conn.open) { o.r = NET.r; NET.conn.send(o); } }
+  (function () {
+    var O = { applySel: applySel, startRound: startRound, startEX: startEX, tryDash: tryDash, useMines: useMines, hurt: hurt, stun: stun, aiThink: aiThink };
+    applySel = function () {
+      if (!NET.on) return O.applySel();
+      setScope(false); P = pool[selKind].P; E = pool[NET.foe].E;
+      document.body.classList.toggle('noscope', !!P.def.pellets);
+      Object.keys(pool).forEach(function (k) { ['P', 'E'].forEach(function (w) { var c = pool[k][w], on = c === P || c === E; c.root.visible = on; c.shadow.visible = on; }); });
+      resetChar(P, 0, -1.6, 0.4); resetChar(E, 0, 1.6, Math.PI + 0.4); play(P, ANIM.idle); play(E, ANIM.idle);
+    };
+    function begin() {
+      O.startRound(); var s = NET.host ? 1 : -1;
+      resetChar(P, 0, -7 * s, NET.host ? 0 : Math.PI); resetChar(E, 0, 7 * s, NET.host ? Math.PI : 0);
+      E.rn = null; E.rs = null; camYaw = NET.host ? 0 : Math.PI; updateCamera(0, true);
+    }
+    startRound = function () {
+      if (!NET.on) return O.startRound();
+      if (!NET.host) { nsend({ t: 'again' }); return; }
+      NET.r++; nsend({ t: 'start', h: selKind, g: NET.foe }); begin();
+    };
+    aiThink = function (e, p, dt) { return NET.on ? [0, 0] : O.aiThink(e, p, dt); };
+    hurt = function (ch, dmg, ox, oy, head) {
+      if (!NET.on || ch === P) return O.hurt(ch, dmg, ox, oy, head);
+      if (ch.dead || ch.inv > 0 || state !== 'play') return;
+      pop(ch.x + (ox || 0), ch.y + 2 + (oy || 0), ch.z, '-' + Math.round(dmg), head ? 'head' : 'good'); sfxHit(ch);
+    };
+    stun = function (ch, t) { if (!NET.on || ch === P) O.stun(ch, t); };
+    startEX = function (ch) {
+      var old = ch.ex; O.startEX(ch);
+      if (!NET.on || ch !== P || !ch.ex || ch.ex === old) return;
+      ch.ex.phase = 1; setTimeout(function () { $('cut').hidden = true; }, 900);   // mabar: dunia tidak dijeda
+      nsend({ t: 'ex', cy: camYaw });
+    };
+    tryDash = function (ch, dx, dz) {
+      var d = ch.dash; O.tryDash(ch, dx, dz);
+      if (NET.on && ch === P && !(d > 0) && ch.dash > 0) nsend({ t: 'dash', x: ch.dashDx, z: ch.dashDz });
+    };
+    useMines = function (ch) {
+      var c = ch.mineCd; O.useMines(ch);
+      if (NET.on && ch === P && ch.mineCd > c) nsend({ t: 'mine', cy: camYaw });
+    };
+
+    function onData(d) {
+      if (d.t === 'hi' || d.t === 'pick') { NET.foe = d.k; if (state === 'menu') applySel(); if (NET.host) $('start').disabled = false; nsay('Tersambung. Lawan: ' + pool[d.k].P.def.name + (NET.host ? '. Tekan Mulai.' : '. Tunggu host menekan Mulai.')); return; }
+      if (d.t === 'start') { NET.r = d.r; NET.foe = d.h; selKind = d.g; begin(); return; }
+      if (d.t === 'again') { if (NET.host && state === 'over') startRound(); return; }
+      if (d.r !== NET.r || state !== 'play') return;
+      if (d.t === 's') { E.rn = d; return; }
+      if (!E.rn) return;
+      if (d.cy != null) E.rn.cy = d.cy;
+      if (d.t === 'ex') { E.ex = null; E.stun = 0; E.energy = EX_MAX; O.startEX(E); if (E.ex && (E.ex.fan || E.def.pellets)) E.ex.lockYaw = null; else if (E.ex) E.ex.lockYaw = d.cy; }
+      else if (d.t === 'dash') { E.dash = DASH_TIME; E.dashDx = d.x; E.dashDz = d.z; E.inv = DASH_TIME + 0.08; sfxDodge(E); }
+      else if (d.t === 'mine') { E.mineCd = 0; E.ex = null; E.stun = 0; O.useMines(E); }
+      else if (d.t === 'shot') {
+        E.rs = d;
+        if (!E.def.sniper) shoot(E, P);
+        else {
+          var armed = !!(E.ex && E.ex.sniper && !E.ex.shot);
+          E.aim = null; E.atkT = ARU_ING_LEN + ARU_END_LEN; if (!armed) E.cur = null;
+          sniperShot(E, P, armed);
+          if (armed) { E.atkT = 0; E.cur = ANIM.ex + '@1!'; E.act.paused = false; E.ex.armed = false; E.ex.shot = true; E.ex.lockYaw = d.cy; }
+        }
+        E.rs = null;
+      }
+    }
+    function link(c) {
+      NET.conn = c;
+      c.on('open', function () { NET.on = true; applySel(); $('start').disabled = true; nsay('Tersambung, menunggu lawan...'); nsend({ t: 'hi', k: selKind }); });
+      c.on('data', onData);
+      c.on('close', function () { nsay('Koneksi putus. Muat ulang halaman untuk main lagi.'); NET.on = false; NET.conn = null; $('over').hidden = true; $('hud').hidden = true; $('menu').hidden = false; clearWorld(); state = 'menu'; $('start').disabled = false; applySel(); });
+    }
+    function open(id, ok) {
+      if (!window.Peer) return nsay('Library mabar gagal dimuat.');
+      if (!pool.hina) return nsay('Tunggu model selesai dimuat.');
+      if (NET.peer) NET.peer.destroy();
+      NET.peer = new Peer(id); NET.peer.on('open', ok);
+      NET.peer.on('error', function (e) { nsay('Gagal: ' + e.type); });
+    }
+    $('nhost').addEventListener('click', function () {
+      var code = String(1000 + Math.floor(Math.random() * 9000)); nsay('Membuat room...');
+      open('ikyrest-room-' + code, function () { NET.host = true; nsay('Kode room: ' + code + ' (kasih ke temen)'); });
+      if (NET.peer) NET.peer.on('connection', function (c) { if (NET.conn) return c.close(); link(c); });
+    });
+    $('njoin').addEventListener('click', function () {
+      var code = $('ncode').value.trim(); if (!/^\d{4}$/.test(code)) return nsay('Isi 4 angka kode room.');
+      nsay('Menyambung...');
+      open(undefined, function () { NET.host = false; link(NET.peer.connect('ikyrest-room-' + code, { reliable: true })); });
+    });
+    [].forEach.call(document.querySelectorAll('.pk'), function (b) { b.addEventListener('click', function () { nsend({ t: 'pick', k: selKind }); }); });
+  })();
+  function netStep(dt) {
+    var s = E.rn, k = Math.min(1, dt * 15);
+    NET.t -= dt;
+    if (NET.t <= 0) {
+      NET.t = 0.05;
+      nsend({ t: 's', x: P.x, y: P.y, z: P.z, yaw: P.yaw, cy: camYaw, m: P.moving, f: P.firing, a: !!P.aim, rl: P.reloading, st: P.stun, fe: P.fear, hp: P.hp, en: P.energy, ab: P.atkBuff, pb: P.pBuff });
+    }
+    if (!s) return;
+    E.x += (s.x - E.x) * k; E.y += (s.y - E.y) * k; E.z += (s.z - E.z) * k; E.grounded = s.y <= 0.01; E.vy = 0;
+    E.yaw = lerpAngle(E.yaw, s.yaw, k); E.moving = s.m; E.firing = s.f; E.aim = s.a ? (E.aim || { t: 0 }) : null;
+    E.atkT = Math.max(0, E.atkT - dt); E.reloading = s.rl; E.stun = s.st; E.fear = s.fe; E.hp = s.hp; E.energy = s.en; E.atkBuff = s.ab;
+    if (s.hp <= 0 && !E.dead) die(E);
+  }
+
   fetchWithProgress('mutsuki.b64.txt', function (got, total) {
     $('progFill').style.width = (total ? Math.min(100, got / total * 100) : 60) + '%';
     msg.textContent = 'Memuat model… ' + (got / 1048576).toFixed(1) + (total ? ' / ' + (total / 1048576).toFixed(1) : '') + ' MB';
