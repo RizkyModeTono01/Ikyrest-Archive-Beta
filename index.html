@@ -2397,8 +2397,8 @@
   });
   $('toMenu').addEventListener('click', function () { $('over').hidden = true; $('menu').hidden = false; clearWorld(); state = 'menu'; applySel(); });
   window.addEventListener('pointerdown', audioInit);
-  $('start').addEventListener('click', startRound);
-  $('again').addEventListener('click', startRound);
+  $('start').addEventListener('click', function () { startRound(); });
+  $('again').addEventListener('click', function () { startRound(); });
 
   function resize() {
     var w = window.innerWidth, h = window.innerHeight;
